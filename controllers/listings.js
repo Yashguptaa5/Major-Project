@@ -3,9 +3,28 @@ const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
 const map_Token = process.env.MAP_TOKEN;
 const geocodingClient = mbxGeocoding({ accessToken: map_Token });
 
+// Escape regex special characters so input like "(" or "*" can't break the query
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 module.exports.index = async (req, res) => {
-  const allListings = await Listing.find({});
-  res.render("listings/index.ejs", { allListings });
+  const search =
+    typeof req.query.search === "string" ? req.query.search.trim() : "";
+
+  let filter = {};
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), "i");
+    filter = {
+      $or: [{ title: regex }, { location: regex }, { country: regex }],
+    };
+  }
+
+  const allListings = await Listing.find(filter);
+
+  if (search && allListings.length === 0) {
+    res.locals.error = [`No destinations found for "${search}"`];
+  }
+
+  res.render("listings/index.ejs", { allListings, search });
 };
 
 module.exports.renderNewForm = (req, res) => {
